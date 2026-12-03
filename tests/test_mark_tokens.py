@@ -820,6 +820,46 @@ if all((nonblank := line).strip() == '' for line in lines):
 partial_sums = [total := total + v for v in values]
 """)
 
+  def assert_node_texts(self, source, node_types):
+    """
+    For every node of one of the given types in the source, check that the text returned by
+    ``ASTTokens`` is the source text that ``ast.get_source_segment()`` reports for it.
+    """
+    atok = self.create_asttokens(source)
+
+    expected = {}  # (node type, lineno, col_offset) -> source segment
+    for node in ast.walk(ast.parse(source)):
+      node_type = type(node).__name__
+      if node_type not in node_types:
+        continue
+      if getattr(node, 'lineno', None) is None:
+        continue
+      expected[(node_type, node.lineno, node.col_offset)] = ast.get_source_segment(
+        source, node, padded=False
+      )
+
+    found = {}  # same key -> (node, source segment)
+    for node in tools.collect_nodes_preorder(atok.tree):
+      node_type = type(node).__name__
+      key = (node_type, getattr(node, 'lineno', None), getattr(node, 'col_offset', None))
+      if key not in expected:
+        continue
+      found[key] = (node, expected[key])
+
+    self.assertEqual(
+      sorted(found.keys()),
+      sorted(expected.keys()),
+      f"Expected to find {len(expected)} nodes of types {sorted(node_types)} in source:\n{source}",
+    )
+
+    for key, (node, segment) in sorted(found.items()):
+      node_text = atok.get_text(node, padded=False)
+      self.assertEqual(
+        node_text,
+        segment,
+        f"Text for {key[0]} at line {key[1]} col {key[2]} should be {segment!r}, got {node_text!r}",
+      )
+
   if sys.version_info >= (3, 10):
     def test_match_case(self):
       m = self.create_mark_checker("""
@@ -845,6 +885,47 @@ if 0:
         '        case _:\n'
         '          pass',
       })
+
+  if sys.version_info >= (3, 10):
+    def test_match_case_name_tokens(self):
+      # The names of match patterns (`*rest`, `as name`, `**rest`) are plain string fields rather
+      # than child nodes, so the token ranges of the pattern nodes must be extended manually.
+      source = (
+        "match x:\n"
+        "    case [1, 2, *rest]:\n"
+        "        print(rest)\n"
+        "    case [1, *_]:\n"
+        "        pass\n"
+        "    case str() as s:\n"
+        "        print(s)\n"
+        "    case y:\n"
+        "        pass\n"
+        "    case _:\n"
+        "        pass\n"
+        "    case {'a': a, **rest} if rest:\n"
+        "        pass\n"
+        "    case {**rest}:\n"
+        "        pass\n"
+        "    case {'a': [1, *inner]}:\n"
+        "        pass\n"
+      )
+      self.assert_node_texts(source, (
+        'MatchStar', 'MatchAs', 'MatchMapping', 'MatchSequence', 'MatchClass',
+      ))
+
+  if sys.version_info >= (3, 12):
+    def test_type_param_name_tokens(self):
+      if self.is_astroid_test and (self.astroid_version or 0) < 3:
+        self.skipTest("astroid 2.x does not support PEP 695 type parameters")
+      source = (
+        "def func[T, *Ts, **P](x: T) -> None: ...\n"
+        "class Cls[T, *Ts, **P]:\n"
+        "    pass\n"
+        "type Alias[T, *Ts, **P] = tuple[T, Ts, P]\n"
+      )
+      self.assert_node_texts(source, (
+        'TypeVar', 'TypeVarTuple', 'ParamSpec', 'TypeAlias',
+      ))
 
   def parse_snippet(self, text, node):
     """

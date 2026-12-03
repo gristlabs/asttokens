@@ -280,6 +280,65 @@ class MarkTokens:
     last_token = self.handle_following_brackets(node, last_token, '(')
     return (first_token, last_token)
 
+  def _extend_last_to_node_end(
+    self, node: AstNode, first_token: util.Token, last_token: util.Token
+  ) -> util.Token:
+    """
+    Extends last_token to cover the final character of the node, using the end position supplied
+    by the parser. This is needed for nodes whose trailing name is a plain string field rather than
+    a child node: ``*rest``, ``as name``, ``**rest``, and PEP 695 type parameters. In each case the
+    name is absent from the token range computed from child nodes.
+    """
+    end_lineno = getattr(node, 'end_lineno', None)
+    end_col_offset = getattr(node, 'end_col_offset', None)
+    if end_lineno is None or not end_col_offset:
+      return last_token
+
+    try:
+      end_token = self._code.get_token_from_utf8(end_lineno, end_col_offset - 1)
+    except IndexError:
+      # Some parsers (notably older astroid versions) give out-of-range end positions.
+      return last_token
+
+    if (
+        token.ISEOF(end_token.type)
+        or end_token.index < first_token.index
+        or end_token.endpos <= last_token.endpos
+    ):
+      return last_token
+    return end_token
+
+  def visit_matchstar(
+    self, node: AstNode, first_token: util.Token, last_token: util.Token
+  ) -> Tuple[util.Token, util.Token]:
+    # The name in `case [1, *rest]` is a plain string field, not a child node.
+    return (first_token, self._extend_last_to_node_end(node, first_token, last_token))
+
+  def visit_matchas(
+    self, node: AstNode, first_token: util.Token, last_token: util.Token
+  ) -> Tuple[util.Token, util.Token]:
+    # The name in `case str() as s` is a plain string field, not a child node.
+    return (first_token, self._extend_last_to_node_end(node, first_token, last_token))
+
+  def visit_matchmapping(
+    self, node: AstNode, first_token: util.Token, last_token: util.Token
+  ) -> Tuple[util.Token, util.Token]:
+    # The rest name in `case {'a': a, **rest}` isn't a child node, so without this the range
+    # stops at the last key/pattern and doesn't reach `**rest` or the closing brace.
+    return (first_token, self._extend_last_to_node_end(node, first_token, last_token))
+
+  def visit_typevartuple(
+    self, node: AstNode, first_token: util.Token, last_token: util.Token
+  ) -> Tuple[util.Token, util.Token]:
+    # PEP 695: the name in `*Ts` is a plain string field (or an astroid AssignName).
+    return (first_token, self._extend_last_to_node_end(node, first_token, last_token))
+
+  def visit_paramspec(
+    self, node: AstNode, first_token: util.Token, last_token: util.Token
+  ) -> Tuple[util.Token, util.Token]:
+    # PEP 695: the name in `**P` is a plain string field (or an astroid AssignName).
+    return (first_token, self._extend_last_to_node_end(node, first_token, last_token))
+
   def visit_subscript(
     self,
     node: AstNode,
@@ -484,6 +543,14 @@ class MarkTokens:
     if util.match_token(first_token, token.NAME, 'except'):
       colon = self._code.find_token(last_token, token.OP, ':')
       first_token = last_token = self._code.prev_token(colon)
+    else:
+      # In match patterns and PEP 695 type parameters, astroid reports the position of the
+      # enclosing construct (`*`, `**`, or `{`) as the AssignName's col_offset. Its end position
+      # is still correct, so use that to find the actual name token. Don't do this for arguments,
+      # whose end position covers the whole annotation (e.g. `name: str`).
+      parent_name = type(getattr(node, 'parent', None)).__name__
+      if parent_name in ('MatchStar', 'MatchAs', 'MatchMapping', 'TypeVarTuple', 'ParamSpec', 'TypeVar'):
+        last_token = self._extend_last_to_node_end(node, first_token, last_token)
     return (first_token, last_token)
 
   # Async nodes should typically start with the word 'async'
