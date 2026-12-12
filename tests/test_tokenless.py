@@ -60,6 +60,19 @@ def is_fstring_format_spec(node):
 
 @unittest.skipUnless(supports_tokenless(), "Python version does not support not using tokens")
 class TestTokenless(unittest.TestCase):
+  def test_missing_end_position(self):
+    text = ASTText("value")
+    for end_lineno, end_col_offset in [(None, None), (None, 5), (1, None)]:
+      node = ast.Name(id="value", ctx=ast.Load(), lineno=1, col_offset=0,
+                      end_lineno=end_lineno, end_col_offset=end_col_offset)
+      with self.subTest(end_lineno=end_lineno, end_col_offset=end_col_offset):
+        self.assertEqual(text.get_text_positions(node, padded=False), ((1, 0), (1, 0)))
+        self.assertEqual(text.get_text(node), "")
+
+    complete = ast.Name(id="value", ctx=ast.Load(), lineno=1, col_offset=0,
+                        end_lineno=1, end_col_offset=5)
+    self.assertEqual(text.get_text(complete), "value")
+
   def test_get_text_tokenless(self):
     atok = ASTText(source)
 
