@@ -402,6 +402,24 @@ bar = ('x y z'   # comment2
 
         m.verify_all_nodes(self)
 
+  if sys.version_info >= (3, 14):
+    def test_tstrings(self):
+      for source in (
+        'x = t"{0}"',
+        '(t"He said his name is {name!r}.",)',
+        'x = t"a{b!r:>{width}}c" t"d"',
+        """x = (t"{t'{y}'}", 1)""",
+        """x = t'{f"{a}"}'""",
+        'x = t"""\n{a}\n"""',
+        'x = t"{a=}"[0]',
+        "def t():\n  return t'{function(kwarg=24)}'"):
+        self.create_mark_checker(source)
+
+    def test_tstring_text(self):
+      m = self.create_mark_checker('x = (t"a{b!r:>{w}}c" t"d", t"{t\'{y}\'}")')
+      self.assertEqual(m.view_nodes_at(1, 5), {'TemplateStr:t"a{b!r:>{w}}c" t"d"'})
+      self.assertEqual(m.view_nodes_at(1, 27), {"TemplateStr:t\"{t'{y}'}\""})
+
   def test_splat(self):
     # See https://bitbucket.org/plas/thonny/issues/151/debugger-crashes-when-encountering-a-splat
     source = textwrap.dedent("""

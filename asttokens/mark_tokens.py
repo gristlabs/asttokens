@@ -373,20 +373,48 @@ class MarkTokens:
       # Older versions don't tokenize the contents of f-strings
       return self.handle_str(first_token, last_token)
 
+    # mypy complains about token.FSTRING_START and token.FSTRING_END.
+    return self.handle_tokenized_str(
+      first_token,
+      last_token,
+      getattr(token, "FSTRING_START"),
+      getattr(token, "FSTRING_END"),
+    )
+
+  def visit_templatestr(
+    self,
+    node: AstNode,
+    first_token: util.Token,
+    last_token: util.Token,
+  ) -> Tuple[util.Token, util.Token]:
+    # t-strings (Python 3.14+) are tokenized the same way as f-strings in 3.12+.
+    return self.handle_tokenized_str(
+      first_token,
+      last_token,
+      getattr(token, "TSTRING_START"),
+      getattr(token, "TSTRING_END"),
+    )
+
+  def handle_tokenized_str(
+    self,
+    first_token: util.Token,
+    last_token: util.Token,
+    start_type: int,
+    end_type: int,
+  ) -> Tuple[util.Token, util.Token]:
     last = first_token
     while True:
-      if util.match_token(last, getattr(token, "FSTRING_START")):
+      if util.match_token(last, start_type):
         # Python 3.12+ has tokens for the start (e.g. `f"`) and end (`"`)
-        # of the f-string. We can't just look for the next FSTRING_END
-        # because f-strings can be nested, e.g. f"{f'{x}'}", so we need
-        # to treat this like matching balanced parentheses.
+        # of the f-string, and 3.14+ for t-strings. We can't just look for the
+        # next end token because these strings can be nested, e.g. f"{f'{x}'}",
+        # so we need to treat this like matching balanced parentheses.
         count = 1
         while count > 0:
           last = self._code.next_token(last)
-          # mypy complains about token.FSTRING_START and token.FSTRING_END.
-          if util.match_token(last, getattr(token, "FSTRING_START")):
+          if util.match_token(last, start_type):
             count += 1
-          elif util.match_token(last, getattr(token, "FSTRING_END")):
+          elif util.match_token(last, end_type):
             count -= 1
         last_token = last
         last = self._code.next_token(last_token)
