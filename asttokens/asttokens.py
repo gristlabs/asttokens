@@ -18,7 +18,7 @@ import bisect
 import sys
 import token
 from ast import Module
-from typing import Iterable, Iterator, List, Optional, Tuple, Any, cast
+from typing import Iterable, Iterator, List, Optional, Tuple, Any
 
 from .line_numbers import LineNumbers
 from .util import (
@@ -363,8 +363,10 @@ class ASTText(ASTTextBase):
     # To match the token-using behaviour, we exclude trailing semicolons and comments.
     # This means that for blocks containing multiple statements, we have to use the last one
     # instead of the actual node for end_lineno and end_col_offset.
-    end_lineno = cast(int, end_node.end_lineno)
-    end_col_offset = cast(int, end_node.end_col_offset)
+    end_lineno = getattr(end_node, 'end_lineno', None)
+    end_col_offset = getattr(end_node, 'end_col_offset', None)
+    if end_lineno is None or end_col_offset is None:
+      return (1, 0), (1, 0)
     end_col_offset = self._line_numbers.from_utf8_col(end_lineno, end_col_offset)
     end = (end_lineno, end_col_offset)
 
