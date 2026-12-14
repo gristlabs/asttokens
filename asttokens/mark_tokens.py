@@ -182,9 +182,11 @@ class MarkTokens:
     first_token: util.Token,
     last_token: util.Token,
   ) -> Tuple[util.Token, util.Token]:
-    # The 'comprehension' node starts with 'for' but we only get first child; we search backwards
-    # to find the 'for' keyword.
+    # The first child is the target. Search backwards for 'for', then include
+    # the preceding 'async' for asynchronous comprehensions.
     first = self._code.find_token(first_token, token.NAME, 'for', reverse=True)
+    if getattr(node, 'is_async', False):
+      return self.handle_async(node, first, last_token)
     return (first, last_token)
 
   def visit_if(

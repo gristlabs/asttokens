@@ -459,6 +459,15 @@ bar = ('x y z'   # comment2
       "[[c for c in key] for key, val in ast.iter_fields(node)]"):
       self.create_mark_checker(source)
 
+  def test_async_comprehension(self):
+    source = """async def load(stream):
+  return [item async for batch in stream for item in batch]
+"""
+    atok = self.create_asttokens(source)
+    generators = atok.tree.body[0].body[0].value.generators
+    self.assertEqual([atok.get_text(gen) for gen in generators],
+                     ["async for batch in stream", "for item in batch"])
+
   def test_trailing_commas(self):
     # Make sure we handle trailing commas on comma-separated structures (e.g. tuples, sets, etc.)
     for source in (
