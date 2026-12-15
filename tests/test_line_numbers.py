@@ -70,3 +70,12 @@ class TestLineNumbers(unittest.TestCase):
     self.assertEqual(ln.from_utf8_col(2, 4), 2)
     self.assertEqual(ln.from_utf8_col(2, 5), 3)
     self.assertEqual(ln.from_utf8_col(2, 6), 4)
+
+  def test_utf8_offsets_mixed_lines(self):
+    ln = asttokens.LineNumbers("abc\r\nx\u00e9\n")
+    self.assertEqual(ln.from_utf8_col(1, -1), 0)
+    self.assertEqual(ln.from_utf8_col(1, 2), 2)
+    self.assertEqual(ln.from_utf8_col(1, 99), 5)
+    self.assertEqual(ln.from_utf8_col(2, 2), 1)
+    self.assertEqual(ln.from_utf8_col(2, 3), 2)
+    self.assertEqual(ln.from_utf8_col(3, 1), 0)
