@@ -14,7 +14,7 @@
 
 import bisect
 import re
-from typing import Dict, List, Tuple
+from typing import Dict, List, Tuple, Union
 
 # Matches the end-of-line sequences that Python treats as line boundaries in source code, i.e.
 # "\r\n", "\r", or "\n". Using this (rather than a plain `re.M` `^`) means we recognise a lone
@@ -35,7 +35,7 @@ class LineNumbers:
     self._line_offsets = [0] + [m.end(0) for m in _line_end_re.finditer(text)]
     self._text = text
     self._text_len = len(text)
-    self._utf8_offset_cache: Dict[int, List[int]] = {} # maps line num to list of char offset for each byte in line
+    self._utf8_offset_cache: Dict[int, Union[int, List[int]]] = {}
 
   def from_utf8_col(self, line: int, utf8_column: int) -> int:
     """
@@ -46,10 +46,16 @@ class LineNumbers:
       end_offset = self._line_offsets[line] if line < len(self._line_offsets) else self._text_len
       line_text = self._text[self._line_offsets[line - 1] : end_offset]
 
-      offsets = [i for i,c in enumerate(line_text) for byte in c.encode('utf8')]
-      offsets.append(len(line_text))
+      if line_text.isascii():
+        # Byte and character columns coincide, including the end of the line.
+        offsets = len(line_text)
+      else:
+        offsets = [i for i,c in enumerate(line_text) for byte in c.encode('utf8')]
+        offsets.append(len(line_text))
       self._utf8_offset_cache[line] = offsets
 
+    if isinstance(offsets, int):
+      return max(0, min(offsets, utf8_column))
     return offsets[max(0, min(len(offsets)-1, utf8_column))]
 
   def line_to_offset(self, line: int, column: int) -> int:
