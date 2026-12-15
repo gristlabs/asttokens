@@ -12,7 +12,7 @@ from typing import List
 import unittest
 from time import time
 
-from asttokens import util, ASTTokens
+from asttokens import util, ASTText, ASTTokens
 
 from . import tools
 
@@ -821,6 +821,27 @@ partial_sums = [total := total + v for v in values]
 """)
 
   if sys.version_info >= (3, 10):
+    def test_match_clause_text(self):
+      source = (
+        'match value:\n'
+        '  case 1: first()\n'
+        '  case (\n'
+        '    (case)\n'
+        '  ) if valid(case):\n'
+        '    second()  # trailing comment\n'
+      )
+      atok = self.create_asttokens(source)
+      text = ASTText(source, tree=atok.tree)
+      first, second = atok.tree.body[0].cases
+      for reader in (atok, text):
+        self.assertEqual(reader.get_text(first, padded=False), 'case 1: first()')
+        self.assertEqual(
+          reader.get_text(second, padded=False),
+          'case (\n    (case)\n  ) if valid(case):\n    second()',
+        )
+        self.assertEqual(reader.get_text_positions(second, padded=False)[0], (3, 2))
+        self.assertEqual(reader.get_text_positions(second, padded=True)[0], (3, 0))
+
     def test_match_case(self):
       m = self.create_mark_checker("""
 if 0:

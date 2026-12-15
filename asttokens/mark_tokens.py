@@ -194,6 +194,16 @@ class MarkTokens:
       first_token = self._code.prev_token(first_token)
     return first_token, last_token
 
+  def visit_match_case(
+    self, node: AstNode, first_token: util.Token, last_token: util.Token
+  ) -> Tuple[util.Token, util.Token]:
+    before_pattern = self._code.prev_token(first_token)
+    if util.match_token(before_pattern, token.NAME, 'case'):
+      first_token = before_pattern
+    return first_token, last_token
+
+  visit_matchcase = visit_match_case
+
   def visit_import(
     self, node: AstNode, first_token: util.Token, last_token: util.Token
   ) -> Tuple[util.Token, util.Token]:
