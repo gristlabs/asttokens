@@ -378,6 +378,15 @@ def patched_generate_tokens(original_tokens: Iterable[TokenInfo]) -> Iterator[To
     """
     group: List[tokenize.TokenInfo] = []
     for tok in original_tokens:
+      if tok.type == tokenize.ERRORTOKEN and tok.string.isspace():
+        # On Python < 3.12, tokenize yields whitespace as ERRORTOKEN before a
+        # character it doesn't recognize as part of an identifier, e.g. U+2118 in
+        # an if condition. Skip it and flush the group so the whitespace doesn't
+        # glue adjacent tokens like a keyword and an identifier into one NAME token.
+        for combined_token in combine_tokens(group):
+          yield combined_token
+        group = []
+        continue
       if (
           tok.type in (tokenize.NAME, tokenize.ERRORTOKEN, tokenize.NUMBER)
           # Only combine tokens if they have no whitespace in between

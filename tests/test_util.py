@@ -159,6 +159,32 @@ def test_generate_tokens_normalizes_lone_carriage_returns():
   assert string_token.end == (2, 4)
 
 
+def test_combine_tokens_whitespace():
+    from tokenize import ERRORTOKEN, NAME, OP, generate_tokens
+    from asttokens.util import patched_generate_tokens
+
+    # On Python < 3.12, tokenize emits whitespace before a character such as
+    # U+2118 (a valid identifier character not matched by \w) as an ERRORTOKEN.
+    # It must not be merged into the preceding token, or a keyword and the
+    # following identifier become a single NAME token.
+    source = "if \u2118:\n  pass\n"
+    original_tokens = list(generate_tokens(io.StringIO(source).readline))
+    if sys.version_info < (3, 12):
+      assert any(tok.type == ERRORTOKEN and tok.string.isspace() for tok in original_tokens)
+    patched_tokens = list(patched_generate_tokens(iter(original_tokens)))
+    assert [(tok.type, tok.string, tok.start, tok.end) for tok in patched_tokens[:3]] == [
+      (NAME, 'if', (1, 0), (1, 2)),
+      (NAME, '\u2118', (1, 3), (1, 4)),
+      (OP, ':', (1, 4), (1, 5)),
+    ]
+
+    source = "x = \u2118\n"
+    patched_tokens = list(patched_generate_tokens(iter(generate_tokens(io.StringIO(source).readline))))
+    assert [(tok.type, tok.string) for tok in patched_tokens[:3]] == [
+      (NAME, 'x'), (OP, '='), (NAME, '\u2118'),
+    ]
+
+
 def test_combine_tokens():
     from tokenize import TokenInfo, generate_tokens, ERRORTOKEN, OP, NUMBER, NAME
     from asttokens.util import combine_tokens, patched_generate_tokens
