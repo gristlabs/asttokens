@@ -53,6 +53,29 @@ class TestASTTokens(unittest.TestCase):
     self.assertTrue(self.was_called, "Should have used tokens from given iterable")
 
 
+  def test_nonascii_identifier_after_whitespace(self):
+    # Regression test: tokenize on Python < 3.12 emits the whitespace before a
+    # non-word identifier character as ERRORTOKEN. Combining it with the adjacent
+    # keyword made If marking loop forever and Import marking raise IndexError.
+    source = "if \u2118:\n  pass\n"
+    atok = asttokens.ASTTokens(source, parse=True)
+    tree = atok.tree
+    assert isinstance(tree, ast.Module)
+    self.assertEqual(atok.get_text(tree.body[0]), source.rstrip("\n"))
+    self.assertEqual(atok.get_text(tree.body[0].test), "\u2118")
+
+    for source in ("import \u2118\n", "from x import \u2118\n"):
+      atok = asttokens.ASTTokens(source, parse=True)
+      tree = atok.tree
+      assert isinstance(tree, ast.Module)
+      alias = tree.body[0].names[0]
+      self.assertEqual(atok.get_text(alias), "\u2118")
+
+    atok = asttokens.ASTTokens("x = \u2118\n", parse=True)
+    tree = atok.tree
+    assert isinstance(tree, ast.Module)
+    self.assertEqual(atok.get_text(tree.body[0].value), "\u2118")
+
   def test_token_methods(self):
     # Test the methods that deal with tokens: prev/next_token, get_token, get_token_from_offset.
     source = "import re  # comment\n\nfoo = 'bar'\n"
