@@ -2,6 +2,8 @@ import ast
 import sys
 import unittest
 
+import pytest
+
 from asttokens import ASTText, supports_tokenless
 from asttokens.util import fstring_positions_work
 
@@ -27,6 +29,48 @@ fstring_node_dumps = [
   ast.dump(ast.parse(s).body[0].value)  # type: ignore
   for s in ["xx", "yy", "aa", "bb", "xx + 22", "22", "1.23", "'a'"]
 ]
+
+
+@pytest.mark.parametrize('parser_name', ['ast', 'astroid'])
+@pytest.mark.parametrize('padded', [True, False])
+@pytest.mark.parametrize('source, expected', [
+  ('[x for x in values]', ['for x in values']),
+  ('{x for x in values if x > 0 if valid(x)}',
+   ['for x in values if x > 0 if valid(x)']),
+  ('{key: value for key, value in pairs}', ['for key, value in pairs']),
+  ('(x for group in groups for x in group if x)',
+   ['for group in groups', 'for x in group if x']),
+  ('[\n  caf\u00e9\n  for caf\u00e9 in values  # comment\n  if caf\u00e9\n]',
+   ['for caf\u00e9 in values  # comment\n  if caf\u00e9']),
+])
+def test_comprehension_falls_back_to_tokens(parser_name, padded, source, expected):
+  parser = ast if parser_name == 'ast' else pytest.importorskip('astroid')
+  tree = parser.parse(source)
+  text = ASTText(source, tree=tree)
+  generators = tree.body[0].value.generators
+
+  assert text._asttokens is None
+  for generator, clause in zip(generators, expected):
+    assert text.get_text(generator, padded=padded) == clause
+    assert not supports_tokenless(generator)
+    start, end = text.get_text_range(generator, padded=padded)
+    assert source[start:end] == clause
+  assert len(generators) == len(expected)
+  assert text._asttokens is not None
+
+
+@pytest.mark.parametrize('parser_name', ['ast', 'astroid'])
+@pytest.mark.skipif(not supports_tokenless(), reason='Python version requires tokens')
+def test_comprehension_expression_stays_tokenless(parser_name):
+  parser = ast if parser_name == 'ast' else pytest.importorskip('astroid')
+  source = '[x for x in values]'
+  node = parser.parse(source).body[0].value
+  text = ASTText(source)
+
+  assert supports_tokenless(node)
+  assert text.get_text(node) == source
+  assert text.get_text(node.elt) == 'x'
+  assert text._asttokens is None
 
 
 def is_fstring_internal_node(node):
