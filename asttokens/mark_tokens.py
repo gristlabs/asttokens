@@ -454,6 +454,24 @@ class MarkTokens:
 
   visit_constant = visit_const
 
+  def visit_arguments(
+    self, node: AstNode, first_token: util.Token, last_token: util.Token
+  ) -> Tuple[util.Token, util.Token]:
+    # A bare * or / has no child node. Include it when it falls outside the
+    # range of the parameters, without taking the surrounding parentheses.
+    if first_token.index:
+      before = self._code.prev_token(first_token)
+      if util.match_token(before, token.OP, ','):
+        star = self._code.prev_token(before)
+        if util.match_token(star, token.OP, '*'):
+          first_token = star
+    after = self._code.next_token(last_token)
+    if util.match_token(after, token.OP, ','):
+      slash = self._code.next_token(after)
+      if util.match_token(slash, token.OP, '/'):
+        last_token = slash
+    return (first_token, last_token)
+
   def visit_keyword(
     self, node: AstNode, first_token: util.Token, last_token: util.Token
   ) -> Tuple[util.Token, util.Token]:
