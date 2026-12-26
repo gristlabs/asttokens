@@ -520,6 +520,24 @@ bar = ('x y z'   # comment2
       """)
       self.create_mark_checker(source)
 
+  def test_argument_separators(self):
+    for params in (
+        "*, name",
+        "*, # comment\n    name=1",
+        "x, /",
+        "x, y=(1 + 2), /",
+        "x, /, *, name",
+        "x, y=1"):
+      with self.subTest(params=params):
+        atok = self.create_asttokens(f"def f({params}): pass")
+        args = atok.tree.body[0].args
+        self.assertEqual(atok.get_text(args), params)
+
+    for params in ("*, name", "x, /"):
+      with self.subTest(params=params):
+        atok = self.create_asttokens(f"lambda {params}: 1")
+        self.assertEqual(atok.get_text(atok.tree.body[0].value.args), params)
+
   def test_return_annotation(self):
       # See https://bitbucket.org/plas/thonny/issues/9/range-marker-crashes-on-function-return
       source = textwrap.dedent("""
