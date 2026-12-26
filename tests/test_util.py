@@ -108,6 +108,30 @@ class TestUtil(unittest.TestCase):
                      "TEST(TEST(1 + 2), val + val + val)")
 
 
+def test_wide_siblings_with_pending_nodes():
+  tree = ast.parse("f([" + ",".join(map(str, range(256))) + "], last)", mode="eval")
+  call = tree.body
+  items, last = call.args
+  expected = [tree, call, call.func, items, *items.elts, last]
+  assert list(asttokens.util.walk(tree)) == expected
+
+  entered, left = [], []
+
+  def previsit(node, parent):
+    entered.append(node)
+    return node, parent
+
+  def postvisit(node, parent, value):
+    assert parent is value
+    if isinstance(node, ast.Constant):
+      assert parent is items
+    left.append(node)
+
+  asttokens.util.visit_tree(tree, previsit, postvisit)
+  assert entered == expected
+  assert left == [call.func, *items.elts, items, last, call, tree]
+
+
 def test_expect_token():
   atok = asttokens.ASTTokens("a", parse=True)
   tok = atok.tokens[0]

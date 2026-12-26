@@ -283,6 +283,7 @@ def visit_tree(
   done = set()
   ret = None
   stack: List[Tuple[AstNode, Optional[Token], object]] = [(node, None, _PREVISIT)]
+  children: List[Tuple[AstNode, Optional[Token], object]] = []
   while stack:
     current, par_value, value = stack.pop()
     if value is _PREVISIT:
@@ -292,10 +293,13 @@ def visit_tree(
       pvalue, post_value = previsit(current, par_value)
       stack.append((current, par_value, post_value))
 
-      # Insert all children in reverse order (so that first child ends up on top of the stack).
-      ins = len(stack)
-      for n in iter_children(current):
-        stack.insert(ins, (n, pvalue, _PREVISIT))
+      # Reverse siblings together so a wide node takes linear time to push.
+      for child in iter_children(current):
+        children.append((child, pvalue, _PREVISIT))
+      if children:
+        children.reverse()
+        stack.extend(children)
+        children.clear()
     else:
       ret = postvisit(current, par_value, cast(Optional[Token], value))
   return ret
@@ -315,6 +319,7 @@ def walk(node: AST, include_joined_str: bool = False) -> Iterator[Union[Module, 
   iter_children = iter_children_func(node)
   done = set()
   stack = [node]
+  children: List[AST] = []
   while stack:
     current = stack.pop()
     assert current not in done    # protect againt infinite loop in case of a bad tree.
@@ -322,11 +327,13 @@ def walk(node: AST, include_joined_str: bool = False) -> Iterator[Union[Module, 
 
     yield current
 
-    # Insert all children in reverse order (so that first child ends up on top of the stack).
-    # This is faster than building a list and reversing it.
-    ins = len(stack)
-    for c in iter_children(current, include_joined_str):
-      stack.insert(ins, c)
+    # Reverse siblings together so a wide node takes linear time to push.
+    for child in iter_children(current, include_joined_str):
+      children.append(child)
+    if children:
+      children.reverse()
+      stack.extend(children)
+      children.clear()
 
 
 def replace(text: str, replacements: List[Tuple[int, int, str]]) -> str:
