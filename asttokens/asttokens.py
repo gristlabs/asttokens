@@ -165,14 +165,16 @@ class ASTTokens(ASTTextBase):
   def get_token_from_offset(self, offset: int) -> Token:
     """
     Returns the token containing the given character offset (0-based position in source text),
-    or the preceeding token if the position is between tokens.
+    or the preceding token if the position is between tokens. Positions before the first token
+    return the first token.
     """
-    return self._tokens[bisect.bisect(self._token_offsets, offset) - 1]
+    index = bisect.bisect(self._token_offsets, offset) - 1
+    return self._tokens[max(0, index)]
 
   def get_token(self, lineno: int, col_offset: int) -> Token:
     """
-    Returns the token containing the given (lineno, col_offset) position, or the preceeding token
-    if the position is between tokens.
+    Returns the token containing the given (lineno, col_offset) position. The same boundary
+    rules apply as for get_token_from_offset().
     """
     # TODO: add test for multibyte unicode. We need to translate offsets from ast module (which
     # are in utf8) to offsets into the unicode text. tokenize module seems to use unicode offsets
