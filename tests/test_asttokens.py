@@ -53,6 +53,17 @@ class TestASTTokens(unittest.TestCase):
     self.assertTrue(self.was_called, "Should have used tokens from given iterable")
 
 
+  def test_lookup_before_first_token(self):
+    source = "  # header\nx = 1\n"
+    atok = asttokens.ASTTokens(source, parse=True)
+    first = atok.tokens[0]
+    self.assertEqual(first.string, '# header')
+    self.assertEqual(atok.get_token_from_offset(0), first)
+    self.assertEqual(atok.get_token(1, 1), first)
+    self.assertEqual(atok.get_token(1, 2), first)
+    self.assertEqual(atok.get_text(atok.tree, padded=False), "# header\nx = 1")
+    self.assertEqual(atok.get_token_from_offset(len(source)).type, token.ENDMARKER)
+
   def test_token_methods(self):
     # Test the methods that deal with tokens: prev/next_token, get_token, get_token_from_offset.
     source = "import re  # comment\n\nfoo = 'bar'\n"
