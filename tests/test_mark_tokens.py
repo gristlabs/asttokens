@@ -821,6 +821,19 @@ partial_sums = [total := total + v for v in values]
 """)
 
   if sys.version_info >= (3, 10):
+    def test_open_sequence_pattern(self):
+      atok = self.create_asttokens("""
+match data:
+  case item, if item:
+    pass
+  case [a, b],:
+    pass
+""")
+      first, second = atok.tree.body[0].cases
+      self.assertEqual(atok.get_text(first.pattern), 'item,')
+      self.assertEqual(atok.get_text(second.pattern), '[a, b],')
+      self.assertEqual(atok.get_text(second.pattern.patterns[0]), '[a, b]')
+
     def test_match_case(self):
       m = self.create_mark_checker("""
 if 0:
