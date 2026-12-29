@@ -274,6 +274,18 @@ class MarkTokens:
       first_token = self._code.next_token(first_token)
     return (first_token, last_token)
 
+  def visit_matchsequence(
+    self, node: AstNode, first_token: util.Token, last_token: util.Token
+  ) -> Tuple[util.Token, util.Token]:
+    # In "case item,:" the comma makes this a sequence, not a capture.
+    # As with tuples, a comma after a bracketed pattern belongs to its parent.
+    child = next(cast(Callable, self._iter_children)(node), None)
+    if child is not None:
+      child_first, _ = self._gobble_parens(child.first_token, child.last_token, True)
+      if first_token == child_first:
+        return self.handle_bare_tuple(node, first_token, last_token)
+    return first_token, last_token
+
   def visit_matchclass(
     self, node: util.Token, first_token: util.Token, last_token: util.Token
   ) -> Tuple[util.Token, util.Token]:
