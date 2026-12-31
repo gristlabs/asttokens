@@ -34,6 +34,22 @@ class TestASTTokens(unittest.TestCase):
     # Test that we produce meaningful tokens on initialization.
     self.assertTokenizing(generate_tokens=lambda x: None)
 
+  def test_type_ignore_comments(self):
+    source = (
+      '  # type: ignore\n'
+      '# ordinary comment\n'
+      'value = "é#1"  # type: ignore[assignment]'
+    )
+    for cls in (asttokens.ASTTokens, asttokens.ASTText):
+      with self.subTest(cls=cls):
+        tree = ast.parse(source, type_comments=True)
+        code = cls(source, tree=tree)
+        standalone, inline = tree.type_ignores
+        self.assertEqual(code.get_text(standalone), '# type: ignore')
+        self.assertEqual(code.get_text(inline), '# type: ignore[assignment]')
+        self.assertEqual(code.get_text_range(inline), (source.rindex('#'), len(source)))
+        self.assertEqual(code.get_text(tree.body[0]), 'value = "é#1"')
+
   def test_given_existing_tokens(self):
     # type: () -> None
     # Test that we process a give list of tokens on initialization.

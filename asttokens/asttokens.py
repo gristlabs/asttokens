@@ -391,8 +391,8 @@ class ASTText(ASTTextBase):
 
 
 # Node types that _get_text_positions_tokenless doesn't support.
-# These initial values are missing lineno.
-_unsupported_tokenless_types: Tuple[str, ...] = ("arguments", "Arguments", "withitem")
+# These initial values lack line or column information.
+_unsupported_tokenless_types: Tuple[str, ...] = ("arguments", "Arguments", "withitem", "TypeIgnore")
 if sys.version_info[:2] == (3, 8):
   # _get_text_positions_tokenless works incorrectly for these types due to bugs in Python 3.8.
   _unsupported_tokenless_types += ("arg", "Starred")
@@ -411,6 +411,7 @@ def supports_tokenless(node: Any = None) -> bool:
     - PyPy
     - ``ast.arguments`` / ``astroid.Arguments``
     - ``ast.withitem``
+    - ``ast.TypeIgnore``
     - ``astroid.Comprehension``
     - ``astroid.AssignName`` inside ``astroid.Arguments`` or ``astroid.ExceptHandler``
     - The following nodes in Python 3.8 only:

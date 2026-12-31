@@ -17,7 +17,8 @@ import numbers
 import sys
 import token
 from ast import Module
-from typing import Callable, List, Union, cast, Optional, Tuple, TYPE_CHECKING
+from functools import cached_property
+from typing import Callable, Dict, List, Union, cast, Optional, Tuple, TYPE_CHECKING
 
 from . import util
 from .asttokens import ASTTokens
@@ -53,11 +54,19 @@ class MarkTokens:
     self._iter_children = util.iter_children_func(node)
     util.visit_tree(node, self._visit_before_children, self._visit_after_children)
 
+  @cached_property
+  def _comments_by_line(self) -> Dict[int, util.Token]:
+    return {t.start[0]: t for t in self._code.tokens if t.type == token.COMMENT}
+
   def _visit_before_children(
     self, node: AstNode, parent_token: Optional[util.Token]
   ) -> Tuple[Optional[util.Token], Optional[util.Token]]:
     col = getattr(node, 'col_offset', None)
     token = self._code.get_token_from_utf8(node.lineno, col) if col is not None else None
+
+    if not token and isinstance(node, ast.TypeIgnore):
+      # TypeIgnore only records a line number, which identifies a unique comment token.
+      token = self._comments_by_line.get(node.lineno)
 
     if not token and util.is_module(node):
       # We'll assume that a Module node starts at the start of the source code.
