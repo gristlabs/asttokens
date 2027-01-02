@@ -384,11 +384,9 @@ bar = ('x y z'   # comment2
             'JoinedStr:f"Wobble {f"{func(kwarg=f"{boo!r}")}"!r}."',
         })
 
-        # TODO: Nodes within an f-string currently don't have tokens attached so
-        # we don't get their text ranges (hence no text after the colon in the
-        # below assertion). Ideally we should update the mark-tokens logic to
-        # attach tokens to the nodes within f-strings, at which point this test
-        # should be updated with the relevant node texts.
+        # Literal fragments and FormattedValue wrappers remain unmarked: their
+        # locations are not necessarily independent token ranges. On CPython
+        # 3.12+, built-in AST replacement-field expressions can be marked.
         node, = m.get_nodes_at(1, 6)
         self.assertEqual(
           [
@@ -399,6 +397,11 @@ bar = ('x y z'   # comment2
           [m.view_node(x) for x in node.values],
           "Wrong children within JoinedStr",
         )
+        inner = node.values[1].value
+        if self.is_astroid_test or sys.implementation.name != 'cpython':
+          self.assertEqual(m.atok.get_text(inner), '')
+        else:
+          self.assertEqual(m.atok.get_text(inner), 'f"{func(kwarg=f"{boo!r}")}"')
 
         m.verify_all_nodes(self)
 
