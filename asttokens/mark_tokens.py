@@ -110,6 +110,64 @@ class MarkTokens:
     node.first_token = nfirst
     node.last_token = nlast
 
+    if (isinstance(node, ast.JoinedStr) and sys.version_info >= (3, 12) and
+        sys.implementation.name == 'cpython'):
+      self._mark_fstring_expressions(node, nfirst.startpos, nlast.endpos)
+
+  def _mark_fstring_expressions(self, node: ast.JoinedStr, start: int, end: int) -> None:
+    # CPython 3.12+ tokenizes replacement fields and gives their expressions
+    # reliable source positions. Keep the ordinary traversal unchanged: literal
+    # fragments, FormattedValue wrappers and format specs can have overlapping or
+    # non-token-aligned positions. Mark only actual expression subtrees.
+    joined_strings = [node]
+    while joined_strings:
+      for part in joined_strings.pop().values:
+        if not isinstance(part, ast.FormattedValue):
+          continue
+        if isinstance(part.format_spec, ast.JoinedStr):
+          joined_strings.append(part.format_spec)
+
+        pending: List[ast.AST] = [part.value]
+        while pending:
+          expr = pending.pop()
+          # Template strings are a separate syntax, not f-string expressions.
+          if expr.__class__.__name__ == 'TemplateStr':
+            continue
+          if isinstance(expr, ast.expr):
+            self._mark_positioned_fstring_expression(expr, start, end)
+          if isinstance(expr, ast.JoinedStr):
+            joined_strings.append(expr)
+          else:
+            pending.extend(util.iter_children_ast(expr))
+
+  def _mark_positioned_fstring_expression(
+    self, node: ast.expr, fstring_start: int, fstring_end: int
+  ) -> None:
+    # Use the original token stream and UTF-8 positions, rather than retokenizing
+    # fragments or letting the generic token visitors cross field boundaries.
+    lineno = getattr(node, 'lineno', None)
+    col_offset = getattr(node, 'col_offset', None)
+    end_lineno = getattr(node, 'end_lineno', None)
+    end_col_offset = getattr(node, 'end_col_offset', None)
+    marked = cast(util.EnhancedAST, node)
+    if (lineno is not None and col_offset is not None and
+        end_lineno is not None and end_col_offset is not None):
+      lines = self._code._line_numbers
+      start = lines.line_to_offset(lineno, lines.from_utf8_col(lineno, col_offset))
+      end = lines.line_to_offset(end_lineno, lines.from_utf8_col(end_lineno, end_col_offset))
+      if fstring_start <= start < end <= fstring_end:
+        first = self._code.get_token_from_offset(start)
+        last = self._code.get_token_from_offset(end - 1)
+        if first.index <= last.index and first.startpos == start and last.endpos == end:
+          marked.first_token = first
+          marked.last_token = last
+          return
+    # Token boundaries may not align, e.g. when the caller supplies a token stream
+    # without individually tokenized fields. If this tree is being re-marked,
+    # don't retain invalid indices into a previous token stream.
+    vars(marked).pop('first_token', None)
+    vars(marked).pop('last_token', None)
+
   def _find_last_in_stmt(self, start_token: util.Token) -> util.Token:
     t = start_token
     while (not util.match_token(t, token.NEWLINE) and

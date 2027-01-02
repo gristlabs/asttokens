@@ -96,6 +96,11 @@ class ASTTokens(ASTTextBase):
 
   If only ``source_text`` is given, you may use ``.mark_tokens(tree)`` to mark the nodes of an AST
   tree created separately.
+
+  On CPython 3.12 and later, expressions in f-string replacement fields in built-in ``ast``
+  trees also receive tokens when their source positions align with token boundaries. The
+  ``FormattedValue`` wrappers, literal fragments, and format-spec ``JoinedStr`` nodes remain
+  unmarked. On earlier versions and for Astroid trees, only the outer f-string is marked.
   """
 
   def __init__(
@@ -270,7 +275,7 @@ class ASTText(ASTTextBase):
   but uses the AST to determine the text positions instead of tokens.
   This is faster than ``ASTTokens`` as it requires less setup work.
 
-  It also (sometimes) supports nodes inside f-strings, which ``ASTTokens`` doesn't.
+  It also supports some nodes inside f-strings that ``ASTTokens`` doesn't.
 
   Some node types and/or Python versions are not supported.
   In these cases the ``get_text*`` methods will fall back to using ``ASTTokens``
